@@ -7,7 +7,8 @@ from models.user import User
 from models.product import Product
 from models.product_stone import ProductStone
 from models.purity import Purity
-from services.gold_service import apply_live_valuation
+from models.vendor import Vendor
+from services.gold_service import apply_live_valuation, GOLD_CONTENT_FRACTION
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
 
@@ -183,6 +184,70 @@ def metal_breakdown(
         result.append(acc)
 
     result.sort(key=lambda r: r["total_value"], reverse=True)
+    return result
+
+
+@router.get("/stock-calculator")
+def stock_calculator(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_manager_or_above),
+):
+    """One flat row per product (with its stones) for the interactive Stock
+    Calculator on the Reports page. All filtering and totalling happens in
+    the browser so any combination (in hand / sold, category, purity, stone
+    name…) is instant. Unsold products are marked to market with today's
+    gold rate, same as metal-breakdown."""
+    products = db.query(Product).all()
+    stones_by_product: dict = {}
+    for s in db.query(ProductStone).all():
+        stones_by_product.setdefault(str(s.product_id), []).append(s)
+    purity_names = {p.code: p.display_name for p in db.query(Purity).all()}
+    vendor_names = {
+        str(v.id): v.business_name for v in db.query(Vendor).all()
+    }
+
+    result = []
+    for product in products:
+        product.stones = stones_by_product.get(str(product.id), [])
+        apply_live_valuation(product, db)
+
+        if product.gold_weight is not None:
+            net_gold = float(product.gold_weight)
+        elif product.purity and product.purity.upper() in GOLD_CONTENT_FRACTION:
+            net_gold = float(product.weight or 0) * GOLD_CONTENT_FRACTION[product.purity.upper()]
+        else:
+            net_gold = 0.0
+
+        on_approval = (
+            product.acquisition_type == "ON_APPROVAL"
+            and product.approval_status == "PENDING"
+        )
+        result.append({
+            "id":            str(product.id),
+            "name":          product.name,
+            "barcode":       product.barcode,
+            "category":      product.category,
+            "sub_category":  product.sub_category,
+            "purity":        product.purity,
+            "metal":         purity_names.get(product.purity) or product.purity,
+            "vendor":        vendor_names.get(str(product.vendor_id)) if product.vendor_id else None,
+            "is_sold":       bool(product.is_sold),
+            "on_approval":   on_approval,
+            "gross_weight":  float(product.weight or 0),
+            "gold_weight":   net_gold,
+            "making_charges": float(product.making_charges or 0),
+            "total_price":   float(product.total_price or 0),
+            "cost_price":    float(product.cost_price) if product.cost_price is not None else None,
+            "stones": [
+                {
+                    "name":        s.stone_name,
+                    "weight":      float(s.weight or 0),
+                    "total_price": float(s.total_price or 0),
+                    "notes":       s.notes,
+                }
+                for s in product.stones
+            ],
+        })
     return result
 
 

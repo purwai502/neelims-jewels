@@ -6,6 +6,7 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, CartesianGrid,
 } from "recharts";
+import StockCalculator from "../components/StockCalculator";
 
 const fmt    = (n: number) => (n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtInt = (n: number) => (n || 0).toLocaleString("en-IN");
@@ -35,6 +36,19 @@ interface Summary {
   total_making_charges: number; total_outstanding: number;
   total_cost: number; gross_profit: number;
 }
+
+// Module-level (not inside ReportsPage) so its children keep their state
+// across page re-renders — e.g. the Stock Calculator's filters.
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <div style={{ marginBottom: "48px" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "24px" }}>
+      <span style={{ color: GOLD, fontSize: "10px" }}>✦</span>
+      <p className="label-caps">{title}</p>
+      <div style={{ flex: 1, height: "1px", background: "linear-gradient(to right, var(--border-gold), transparent)" }} />
+    </div>
+    {children}
+  </div>
+);
 
 export default function ReportsPage() {
   const router = useRouter();
@@ -222,17 +236,6 @@ export default function ReportsPage() {
   const slowMonth = ordersByMonth.filter(m => m.count > 0).reduce((a, b) => b.count < a.count ? b : a, { count: Infinity, month: "" });
   const totalMethodsValue = paymentMethods.reduce((s, m) => s + m.total, 0);
 
-  const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <div style={{ marginBottom: "48px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "24px" }}>
-        <span style={{ color: GOLD, fontSize: "10px" }}>✦</span>
-        <p className="label-caps">{title}</p>
-        <div style={{ flex: 1, height: "1px", background: "linear-gradient(to right, var(--border-gold), transparent)" }} />
-      </div>
-      {children}
-    </div>
-  );
-
   const KpiCard = ({ label, value, sub, color = GOLD }: { label: string; value: string; sub?: string; color?: string }) => (
     <div className="card-luxury" style={{ padding: "20px 24px" }}>
       <p className="label-caps" style={{ marginBottom: "10px", fontSize: "9px" }}>{label}</p>
@@ -309,6 +312,11 @@ export default function ReportsPage() {
               sub="Gross profit ÷ revenue" />
           </div>
         )}
+      </Section>
+
+      {/* Stock Calculator */}
+      <Section title="Stock Calculator">
+        <StockCalculator />
       </Section>
 
       {/* Profit Analysis */}
