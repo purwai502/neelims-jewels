@@ -51,6 +51,7 @@ export default function EditProductPage() {
   const [imageFile,     setImageFile]     = useState<File | null>(null);
   const [imagePreview,  setImagePreview]  = useState<string | null>(null);
   const [manualFinalPrice, setManualFinalPrice] = useState(true); // start true so existing price isn't overwritten on load
+  const [finalTypedThisSession, setFinalTypedThisSession] = useState(false);
   const [manualMaking,     setManualMaking]     = useState(false); // set from the loaded product's own making_charges_manual flag
 
   const [setId,     setSetId]     = useState<string>("");
@@ -106,7 +107,11 @@ export default function EditProductPage() {
             price_per_carat: String(s.price_per_carat || ""),
             total_price: String(s.total_price || ""),
             notes: s.notes || "",
-            manual_total: true,
+            // Only treat the saved total as a manual override if it doesn't
+            // match weight × rate — otherwise keep it auto so editing the
+            // weight or rate/ct recalculates it.
+            manual_total: !(s.weight && s.price_per_carat &&
+              Math.abs(Number(s.weight) * Number(s.price_per_carat) - Number(s.total_price || 0)) < 0.01),
           };
         }));
       }
@@ -173,7 +178,17 @@ export default function EditProductPage() {
     setStones(prev => [...prev, { id: stoneCounter, stone_name: "", weight: "", price_per_carat: "", total_price: "", notes: "", manual_total: false }]);
   };
 
+  // The final price starts locked so the saved price isn't overwritten on
+  // load. Once the user changes the stones, unlock it so it follows the new
+  // costing — unless they've typed a final price themselves in this session.
+  const unlockFinalForCostingChange = () => {
+    if (!finalTypedThisSession) setManualFinalPrice(false);
+  };
+
   const updateStone = (sid: number, field: string, value: string) => {
+    if (field === "weight" || field === "price_per_carat" || field === "total_price") {
+      unlockFinalForCostingChange();
+    }
     setStones(prev => prev.map(s => {
       if (s.id !== sid) return s;
       const updated = { ...s, [field]: value };
@@ -187,7 +202,10 @@ export default function EditProductPage() {
     }));
   };
 
-  const removeStone = (sid: number) => setStones(prev => prev.filter(s => s.id !== sid));
+  const removeStone = (sid: number) => {
+    unlockFinalForCostingChange();
+    setStones(prev => prev.filter(s => s.id !== sid));
+  };
 
   const applyImageFile = (file: File) => {
     setImageFile(file);
@@ -612,7 +630,7 @@ export default function EditProductPage() {
           </div>
           <div style={{ padding: "12px 16px" }}>
             <input type="number" value={finalPrice}
-              onChange={e => { setManualFinalPrice(true); setFinalPrice(e.target.value); }}
+              onChange={e => { setManualFinalPrice(true); setFinalTypedThisSession(true); setFinalPrice(e.target.value); }}
               placeholder="e.g. 936620"
               style={{ ...inputStyle, fontSize: "20px", fontFamily: "'Playfair Display', serif", color: "var(--gold)", background: "transparent",
                 outline: manualFinalPrice ? "1px solid var(--gold)" : "none" }} />
